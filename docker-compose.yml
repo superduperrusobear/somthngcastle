@@ -1,0 +1,99 @@
+
+services:
+  vaultwarden:
+    image: vaultwarden/server:latest
+    container_name: vaultwarden
+    restart: unless-stopped
+    ports:
+      - "8080:80"
+    volumes:
+      - ${STORAGE_ROOT}/vaultwarden_data:/data
+    environment:
+      - WEBSOCKET_ENABLED=true
+      - SIGNUPS_ALLOWED=true
+      - ADMIN_TOKEN=${VAULTWARDEN_ADMIN_TOKEN}
+      - INVITATIONS_ALLOWED=false
+      - DOMAIN=https://keep.somthng.xyz
+
+  immich_server:
+    image: ghcr.io/immich-app/immich-server:v3.3.6
+    container_name: immich_server
+    restart: unless-stopped
+    ports:
+      - "2283:2283"
+    volumes:
+      - /mnt/cloudstack/immich:/data
+      - /mnt/cloudstack/immich:/usr/src/app/upload
+      - /etc/localtime:/etc/localtime:ro
+    environment:
+      - DB_HOSTNAME=immich_postgres
+      - DB_USERNAME=postgres
+      - DB_PASSWORD=${IMMICH_DB_PASS}
+      - DB_DATABASE_NAME=immich
+      - REDIS_HOSTNAME=immich_redis
+    depends_on:
+      - immich_redis
+      - immich_postgres
+
+  immich_redis:
+    image: registry.hub.docker.com/library/redis:6.2-alpine
+    container_name: immich_redis
+    restart: unless-stopped
+
+  immich_postgres:
+    image: ghcr.io/immich-app/postgres:16-vectorchord0.4.3-pgvectors0.2.0
+    container_name: immich_postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_PASSWORD: ${IMMICH_DB_PASS}
+      POSTGRES_USER: postgres
+      POSTGRES_DB: immich
+      POSTGRES_INITDB_ARGS: '--data-checksums'
+    volumes:
+      - ${APP_DATA}/immich_db:/var/lib/postgresql/data
+
+  jellyfin:
+    image: jellyfin/jellyfin:latest
+    container_name: jellyfin
+    restart: unless-stopped
+    ports:
+      - "8096:8096"
+    volumes:
+      - /mnt/cloudstack/jellyfin/config:/config
+      - /mnt/cloudstack/jellyfin/cache:/cache
+      - /mnt/cloudstack/media:/media
+
+  nextcloud_app:
+    image: nextcloud:apache
+    container_name: nextcloud_app
+    restart: unless-stopped
+    ports:
+      - "9200:80"
+    depends_on:
+      - nextcloud_db
+    volumes:
+      - /mnt/cloudstack/nextcloud/html:/var/www/html
+      - /mnt/cloudstack/nextcloud/nextcloud_data:/var/www/html/data
+    environment:
+      - MYSQL_HOST=nextcloud_db
+      - MYSQL_DATABASE=nextcloud
+      - MYSQL_USER=nextcloud
+      - MYSQL_PASSWORD=${NEXTCLOUD_DB_PASS}
+      - NEXTCLOUD_ADMIN_USER=${NEXTCLOUD_ADMIN_USER}
+      - NEXTCLOUD_ADMIN_PASSWORD=${NEXTCLOUD_ADMIN_PASSWORD}
+      - OVERWRITEPROTOCOL=https
+      - OVERWRITECLIURL=https://store.somthng.xyz
+      - TRUSTED_PROXIES=172.16.0.0/12 192.168.0.0/16 127.0.0.1
+
+  nextcloud_db:
+    image: mariadb:10.11
+    container_name: nextcloud_db
+    command: --transaction-isolation=READ-COMMITTED --binlog-format=ROW
+    restart: unless-stopped
+    volumes:
+      - /mnt/cloudstack/nextcloud/nextcloud_db:/var/lib/mysql
+    environment:
+      - MYSQL_ROOT_PASSWORD=${NEXTCLOUD_ROOT_PASS}
+      - MYSQL_PASSWORD=${NEXTCLOUD_DB_PASS}
+      - MYSQL_DATABASE=nextcloud
+      - MYSQL_USER=nextcloud
